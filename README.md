@@ -43,7 +43,3 @@ Open http://localhost:5000. Account passwords are printed in the terminal on fir
 | `OLLAMA_URL`, `OLLAMA_MODEL` | Model endpoint and name (default `phi3:mini`) |
 
 For the AI explainer, install [Ollama](https://ollama.com) and run `ollama pull phi3:mini`.
-
-## Background
-
-Originally a university team project, since rebuilt by the repository owner.

@@ -1,22 +1,27 @@
-from flask import Flask, render_template, request, redirect, url_for, flash, session, jsonify, send_file
+from flask import Flask, render_template, request, redirect, url_for, flash, session, jsonify, send_file, send_from_directory, abort
 from functools import wraps
-import sqlite3, os, json, hashlib, uuid
+import sqlite3, os, uuid, secrets
 from datetime import datetime
 from werkzeug.utils import secure_filename
+from werkzeug.security import generate_password_hash, check_password_hash
+from security import init_security, limiter, pdf_safe
 import requests
 
 app = Flask(__name__)
-app.secret_key = 'nistcsf-audit-platform-2024'
-app.config['UPLOAD_FOLDER'] = 'static/uploads'
+app.config['UPLOAD_FOLDER'] = os.path.join(app.instance_path, 'uploads')
 app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024
+init_security(app)
 
-OLLAMA_URL = 'http://localhost:11434/api/generate'
-MODEL_NAME = 'phi3:mini'
+OLLAMA_URL = os.environ.get('OLLAMA_URL', 'http://localhost:11434/api/generate')
+MODEL_NAME = os.environ.get('OLLAMA_MODEL', 'phi3:mini')
+DB_PATH = os.path.join(app.instance_path, 'audit.db')
+ROLES = ('admin', 'auditor', 'auditee')
+MIN_PASSWORD_LENGTH = 12
 
 ALLOWED_EXTENSIONS = {'pdf', 'png', 'jpg', 'jpeg', 'txt', 'docx', 'xlsx', 'json', 'conf'}
 
 def get_db():
-    db = sqlite3.connect('instance/audit.db')
+    db = sqlite3.connect(DB_PATH)
     db.row_factory = sqlite3.Row
     return db
 
@@ -28,6 +33,13 @@ def login_required(f):
     def decorated(*args, **kwargs):
         if 'user_id' not in session:
             return redirect(url_for('login'))
+        db = get_db()
+        user = db.execute('SELECT role FROM users WHERE id=?', (session['user_id'],)).fetchone()
+        db.close()
+        if not user:
+            session.clear()
+            return redirect(url_for('login'))
+        session['role'] = user['role']
         return f(*args, **kwargs)
     return decorated
 
@@ -41,6 +53,19 @@ def role_required(*roles):
             return f(*args, **kwargs)
         return decorated
     return decorator
+
+def seed_users(db):
+    accounts = [
+        ('admin', 'System Administrator', 'admin@university.edu'),
+        ('auditor', 'Lead Auditor', 'auditor@university.edu'),
+        ('auditee', 'IT Department', 'it@university.edu'),
+    ]
+    print('First run: save these passwords now, they are not shown again.')
+    for role, full_name, email in accounts:
+        password = os.environ.get(f'{role.upper()}_PASSWORD') or secrets.token_urlsafe(12)
+        db.execute('INSERT INTO users (username, password, role, full_name, email) VALUES (?,?,?,?,?)',
+                   (role, generate_password_hash(password), role, full_name, email))
+        print(f'  {role}: {password}')
 
 def init_db():
     db = get_db()
@@ -163,17 +188,8 @@ def init_db():
         );
     ''')
 
-    admin_exists = db.execute('SELECT id FROM users WHERE username = ?', ('admin',)).fetchone()
-    if not admin_exists:
-        pw = hashlib.sha256('admin123'.encode()).hexdigest()
-        db.execute('INSERT INTO users (username, password, role, full_name, email) VALUES (?,?,?,?,?)',
-                   ('admin', pw, 'admin', 'System Administrator', 'admin@university.edu'))
-        pw2 = hashlib.sha256('auditor123'.encode()).hexdigest()
-        db.execute('INSERT INTO users (username, password, role, full_name, email) VALUES (?,?,?,?,?)',
-                   ('auditor', pw2, 'auditor', 'Lead Auditor', 'auditor@university.edu'))
-        pw3 = hashlib.sha256('auditee123'.encode()).hexdigest()
-        db.execute('INSERT INTO users (username, password, role, full_name, email) VALUES (?,?,?,?,?)',
-                   ('auditee', pw3, 'auditee', 'IT Department', 'it@university.edu'))
+    if not db.execute('SELECT 1 FROM users').fetchone():
+        seed_users(db)
 
     controls_exist = db.execute('SELECT COUNT(*) FROM controls').fetchone()[0]
     if controls_exist == 0:
@@ -428,19 +444,21 @@ def index():
     return redirect(url_for('login'))
 
 @app.route('/login', methods=['GET','POST'])
+@limiter.limit('5 per minute', methods=['POST'])
 def login():
     if request.method == 'POST':
-        username = request.form['username']
-        password = hashlib.sha256(request.form['password'].encode()).hexdigest()
         db = get_db()
-        user = db.execute('SELECT * FROM users WHERE username=? AND password=?', (username, password)).fetchone()
+        user = db.execute('SELECT * FROM users WHERE username=?', (request.form['username'],)).fetchone()
         db.close()
-        if user:
+        if user and check_password_hash(user['password'], request.form['password']):
+            session.clear()
+            session.permanent = True
             session['user_id'] = user['id']
             session['username'] = user['username']
             session['role'] = user['role']
             session['full_name'] = user['full_name']
             return redirect(url_for('dashboard'))
+        app.logger.warning('Failed login from %s', request.remote_addr)
         flash('Invalid credentials.', 'error')
     return render_template('login.html')
 
@@ -493,16 +511,20 @@ def users():
     db = get_db()
     if request.method == 'POST':
         username = request.form['username']
-        password = hashlib.sha256(request.form['password'].encode()).hexdigest()
+        password = request.form['password']
         role = request.form['role']
         full_name = request.form['full_name']
         email = request.form['email']
+        if role not in ROLES or len(password) < MIN_PASSWORD_LENGTH:
+            flash(f'Choose a valid role and a password of at least {MIN_PASSWORD_LENGTH} characters.', 'error')
+            db.close()
+            return redirect(url_for('users'))
         try:
             db.execute('INSERT INTO users (username,password,role,full_name,email) VALUES (?,?,?,?,?)',
-                       (username, password, role, full_name, email))
+                       (username, generate_password_hash(password), role, full_name, email))
             db.commit()
             flash('User created successfully.', 'success')
-        except:
+        except sqlite3.IntegrityError:
             flash('Username already exists.', 'error')
         db.close()
         return redirect(url_for('users'))
@@ -682,6 +704,7 @@ def delete_vuln(vid):
 
 @app.route('/generated-checklist', methods=['GET','POST'])
 @login_required
+@role_required('admin','auditor')
 def generated_checklist():
     db = get_db()
     if request.method == 'POST' and session['role'] in ('admin','auditor'):
@@ -722,6 +745,7 @@ def generated_checklist():
 
 @app.route('/risk-assessment')
 @login_required
+@role_required('admin','auditor')
 def risk_assessment():
     db = get_db()
     vulns = db.execute('''
@@ -780,18 +804,21 @@ def _get_risk_report_data():
 
 @app.route('/risk-assessment/report')
 @login_required
+@role_required('admin','auditor')
 def risk_assessment_report():
     return render_template('risk_assessment_report.html', **_get_risk_report_data())
 
 
 @app.route('/risk-assessment/report/export')
 @login_required
+@role_required('admin','auditor')
 def risk_assessment_report_export():
     return render_template('risk_assessment_report_export.html', **_get_risk_report_data())
 
 
 @app.route('/risk-assessment/report/export-pdf')
 @login_required
+@role_required('admin','auditor')
 def export_risk_assessment_pdf():
     from io import BytesIO
     from reportlab.lib.pagesizes import A4
@@ -811,6 +838,9 @@ def export_risk_assessment_pdf():
     risk_posture = data['risk_posture']
     opinion_class = data['opinion_class']
     report_date = data['report_date']
+    org = pdf_safe(org)
+    vulns = [pdf_safe(v) for v in vulns]
+    assets = [pdf_safe(a) for a in assets]
     org_name = org['name'] if org else 'University IT System'
 
     NAVY       = colors.HexColor('#0f1729')
@@ -1247,6 +1277,7 @@ def export_risk_assessment_pdf():
 
 @app.route('/audit-checklist', methods=['GET','POST'])
 @login_required
+@role_required('admin','auditor')
 def audit_checklist():
     db = get_db()
     if request.method == 'POST' and session['role'] in ('admin','auditor'):
@@ -1327,6 +1358,18 @@ def evidence(control_id):
     db.close()
     return render_template('evidence.html', control=control, audit_result=audit_result, evidence_files=evidence_files)
 
+@app.route('/evidence/file/<int:eid>')
+@login_required
+def evidence_file(eid):
+    db = get_db()
+    ev = db.execute('SELECT * FROM evidence WHERE id=?', (eid,)).fetchone()
+    db.close()
+    if not ev:
+        abort(404)
+    return send_from_directory(app.config['UPLOAD_FOLDER'], ev['filename'],
+                               as_attachment=ev['file_type'] not in ('png', 'jpg', 'jpeg'),
+                               download_name=ev['original_name'])
+
 @app.route('/evidence/delete/<int:eid>', methods=['POST'])
 @login_required
 @role_required('admin','auditor')
@@ -1336,7 +1379,7 @@ def delete_evidence(eid):
     if ev:
         try:
             os.remove(os.path.join(app.config['UPLOAD_FOLDER'], ev['filename']))
-        except:
+        except FileNotFoundError:
             pass
         audit_result = db.execute('SELECT control_id FROM audit_results WHERE id=?', (ev['audit_result_id'],)).fetchone()
         db.execute('DELETE FROM evidence WHERE id=?', (eid,))
@@ -1350,6 +1393,7 @@ def delete_evidence(eid):
 
 @app.route('/compliance')
 @login_required
+@role_required('admin','auditor')
 def compliance():
     db = get_db()
     results = db.execute('SELECT * FROM audit_results').fetchall()
@@ -1444,6 +1488,7 @@ def findings():
 
 @app.route('/ai-explainer', methods=['GET','POST'])
 @login_required
+@role_required('admin','auditor')
 def ai_explainer():
     db = get_db()
     assets_list = db.execute('SELECT id, name FROM assets').fetchall()
@@ -1464,8 +1509,9 @@ def ai_explainer():
                 explanation, from_cache = generate_explanation(vuln_label)
             except requests.exceptions.ConnectionError:
                 error = "Cannot connect to Ollama. Make sure Ollama is running (`ollama serve`) and phi3:mini is installed (`ollama list`)."
-            except Exception as e:
-                error = f"AI service error: {str(e)}"
+            except Exception:
+                app.logger.exception('AI request failed')
+                error = 'AI service error.'
     db.close()
     return render_template('ai_explainer.html', vulns=vulns, explanation=explanation,
                            selected_vuln=selected_vuln, error=error,
@@ -1473,6 +1519,7 @@ def ai_explainer():
 
 @app.route('/report')
 @login_required
+@role_required('admin','auditor')
 def report():
     db = get_db()
     org = db.execute('SELECT * FROM organization ORDER BY id DESC LIMIT 1').fetchone()
@@ -1563,6 +1610,7 @@ def report():
 
 @app.route('/report/export-pdf')
 @login_required
+@role_required('admin','auditor')
 def export_report_pdf():
     from io import BytesIO
     from reportlab.lib.pagesizes import A4
@@ -1607,6 +1655,9 @@ def export_report_pdf():
         ORDER BY c.control_id, e.uploaded_at
     ''').fetchall()
     db.close()
+    org = pdf_safe(org)
+    assets, vulns, findings, evidence_rows = (
+        [pdf_safe(r) for r in rows] for rows in (assets, vulns, findings, evidence_rows))
 
     if compliance_pct >= 80 and critical_count == 0:
         final_opinion = 'Secure'
@@ -2237,7 +2288,7 @@ def export_report_pdf():
                 uploaded_at = (ev['uploaded_at'] or '')[:10]
 
                 if ftype in ('png', 'jpg', 'jpeg'):
-                    img_path = _os.path.join('static', 'uploads', ev['filename'])
+                    img_path = _os.path.join(app.config['UPLOAD_FOLDER'], ev['filename'])
                     if _os.path.exists(img_path):
                         try:
                             from reportlab.platypus import Image as RLImage
@@ -2413,6 +2464,7 @@ def export_report_pdf():
 
 @app.route('/api/vuln-info/<code>')
 @login_required
+@role_required('admin','auditor')
 def vuln_info(code):
     vuln = next((v for v in OWASP_VULNS if v['code'] == code), None)
     if vuln:
@@ -2421,14 +2473,18 @@ def vuln_info(code):
 
 @app.route('/explain/<path:vuln_name>')
 @login_required
+@role_required('admin','auditor')
 def explain(vuln_name):
+    if not any(v['name'] == vuln_name for v in OWASP_VULNS):
+        return jsonify({'error': 'Unknown vulnerability.'}), 404
     try:
         explanation, from_cache = generate_explanation(vuln_name)
         return jsonify({'explanation': explanation, 'cached': from_cache})
     except requests.exceptions.ConnectionError:
         return jsonify({'error': 'Cannot connect to Ollama. Make sure Ollama is running: run `ollama serve` in a terminal, then ensure phi3:mini is available via `ollama list`.'}), 503
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
+    except Exception:
+        app.logger.exception('AI request failed')
+        return jsonify({'error': 'AI service error.'}), 500
 
 @app.route('/auditee/portal')
 @login_required
@@ -2497,9 +2553,8 @@ def finding_responses_view(finding_id):
         'responses': [{'author': r['full_name'], 'role': r['role'], 'comment': r['comment'], 'date': r['created_at'][:10]} for r in responses]
     })
 
+os.makedirs(app.instance_path, exist_ok=True)
+init_db()
+
 if __name__ == '__main__':
-    os.makedirs('instance', exist_ok=True)
-    os.makedirs('static/uploads', exist_ok=True)
-    with app.app_context():
-        init_db()
-    app.run(debug=True, port=5000)
+    app.run(debug=os.environ.get('FLASK_DEBUG') == '1', port=int(os.environ.get('PORT', 5000)))

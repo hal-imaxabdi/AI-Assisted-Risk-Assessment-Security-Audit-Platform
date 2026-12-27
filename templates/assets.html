@@ -10,6 +10,7 @@
     </div>
     <div class="panel-body">
         <form method="POST" class="form-grid">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="form-group">
                 <label class="form-label">Asset Name</label>
                 <select name="name" class="form-input" required onchange="applyAssetSuggestion(this)">
@@ -202,6 +203,7 @@
                     <td>
                         {% if session.get('role') in ['admin','auditor'] %}
                         <form method="POST" action="{{ url_for('delete_asset', aid=a['id']) }}" onsubmit="return confirm('Delete this asset and its vulnerabilities?')">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <button type="submit" class="btn-icon danger">
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/></svg>
                             </button>

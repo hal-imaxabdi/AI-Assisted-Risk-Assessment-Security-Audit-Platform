@@ -37,6 +37,7 @@
 {% if selected_asset_id %}
 {% set asset_name_display = assets | selectattr('id','equalto', selected_asset_id|int) | list %}
 <form method="POST">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="asset_id" value="{{ selected_asset_id }}">
     <div class="panel" style="margin-bottom:1.5rem;">
         <div class="panel-header">
@@ -163,11 +164,12 @@
                     <td><span class="badge badge-{{ v['risk_level']|lower }}">{{ v['risk_level'] }}</span></td>
                     <td>
                         <div style="display:flex;gap:0.5rem;align-items:center;">
-                            <button class="btn btn-sm btn-ai" onclick="explainVuln('{{ v['vuln_name'] }}', '{{ v['vuln_name'] }}')">
+                            <button class="btn btn-sm btn-ai" onclick="explainVuln({{ v['vuln_name']|tojson|forceescape }}, {{ v['vuln_name']|tojson|forceescape }})">
                                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/></svg>
                                 Explain
                             </button>
                             <form method="POST" action="{{ url_for('delete_vuln', vid=v['id']) }}" onsubmit="return confirm('Remove this vulnerability and its checklist item?')">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <button type="submit" class="btn-icon danger">
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/></svg>
                                 </button>
@@ -271,7 +273,9 @@ function explainVuln(fullLabel, displayName) {
                 document.getElementById('explain-error').textContent = data.error;
             } else {
                 if (data.cached) document.getElementById('explain-cached').style.display = 'block';
-                document.getElementById('explain-result').innerHTML = data.explanation.replace(/\n/g, '<br>');
+                const result = document.getElementById('explain-result');
+                result.style.whiteSpace = 'pre-wrap';
+                result.textContent = data.explanation;
             }
         })
         .catch(() => {

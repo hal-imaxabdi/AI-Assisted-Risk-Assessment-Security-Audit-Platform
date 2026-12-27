@@ -75,7 +75,7 @@
                     {% endif %}
                     <div class="checklist-actions">
                         {% if session.get('role') in ['admin','auditor'] %}
-                        <button class="btn btn-sm btn-outline" onclick="openModal({{ ctrl['id'] }}, '{{ ctrl['control_id'] }}', '{{ ctrl['description']|replace("'","\'") }}', '{{ result['status'] if result else '' }}', '{{ result['notes'] if result else '' }}')">
+                        <button class="btn btn-sm btn-outline" onclick="openModal({{ ctrl['id'] }}, {{ ctrl['control_id']|tojson|forceescape }}, {{ ctrl['description']|tojson|forceescape }}, {{ (result['status'] if result else '')|tojson|forceescape }}, {{ ((result['notes'] or '') if result else '')|tojson|forceescape }})">
                             Assess
                         </button>
                         {% endif %}
@@ -103,6 +103,7 @@
             <div class="modal-ctrl-id" id="modal-ctrl-id"></div>
             <div class="modal-ctrl-desc" id="modal-ctrl-desc"></div>
             <form method="POST" id="assess-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="control_id" id="modal-control-id">
                 <div class="form-group">
                     <label class="form-label">Compliance Status</label>

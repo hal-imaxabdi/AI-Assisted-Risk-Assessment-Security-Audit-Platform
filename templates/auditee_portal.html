@@ -165,6 +165,7 @@
             <div style="padding:1rem; background:rgba(0,0,0,0.02); border-top:1px solid var(--border,#e2e8f0);">
                 <div style="font-size:0.8rem; font-weight:600; margin-bottom:0.5rem; color:var(--text-muted);">Add Your Response</div>
                 <form method="POST" action="{{ url_for('auditee_respond_finding', finding_id=f['id']) }}" style="display:flex; gap:0.5rem; align-items:flex-start;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <textarea name="comment" rows="2" class="form-input" placeholder="Describe remediation steps taken, planned timeline, or provide additional context…" required style="flex:1; resize:vertical; font-size:0.875rem;"></textarea>
                     <button type="submit" class="btn btn-primary" style="flex-shrink:0; align-self:flex-end;">Submit</button>
                 </form>

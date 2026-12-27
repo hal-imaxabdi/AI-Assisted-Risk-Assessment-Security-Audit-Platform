@@ -19,6 +19,7 @@
         <div class="panel-header"><h3>Select Vulnerability</h3></div>
         <div class="panel-body">
             <form method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="form-group">
                     <label class="form-label">Vulnerability from Register</label>
                     <select name="vuln_id" class="form-input" required>

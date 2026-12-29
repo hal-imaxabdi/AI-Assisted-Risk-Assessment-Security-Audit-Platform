@@ -8,9 +8,6 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
         Download PDF
     </a>
-    <a href="{{ url_for('risk_assessment_report_export') }}" target="_blank" class="btn btn-outline">
-        Print Preview
-    </a>
 </div>
 
 <div class="report-doc">
@@ -20,7 +17,7 @@
                 <svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L3 7V12C3 16.5 7 20.7 12 22C17 20.7 21 16.5 21 12V7L12 2Z"/></svg>
                 AuditShield
             </div>
-            <div class="report-framework-tag">NIST Cybersecurity Framework (CSF) 2.0</div>
+            <div class="report-framework-tag">NIST Cybersecurity Framework (CSF) 1.1</div>
         </div>
         <h1 class="report-title">Risk Assessment Report</h1>
         <div class="report-org">{{ org.name if org else 'University IT System' }}</div>

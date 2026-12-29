@@ -574,3 +574,12 @@ code { font-family: 'DM Mono', monospace; font-size: 0.8rem; background: var(--s
 
 /* GENERATED CHECKLIST */
 .gen-checklist-item { border-left: none !important; }
+
+.card, .stat-card { transition: box-shadow 0.2s, transform 0.2s; }
+.stat-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
+.btn:focus-visible, .form-input:focus-visible, .nav-item:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.login-left { background: radial-gradient(circle at 20% 15%, #1e3a8a 0%, var(--sidebar-bg) 60%); }
+@media (max-width: 800px) {
+  .app-shell, .login-split { flex-direction: column; display: flex; }
+  .sidebar { width: 100%; height: auto; position: static; }
+}

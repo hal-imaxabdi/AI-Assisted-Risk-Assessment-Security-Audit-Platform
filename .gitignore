@@ -25,7 +25,8 @@ instance/
 static/uploads/
 
 # IDE
-.vscode/
+.vscode/*
+!.vscode/launch.json
 .idea/
 *.swp
 *.swo

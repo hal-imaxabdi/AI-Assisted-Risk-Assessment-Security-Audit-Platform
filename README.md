@@ -1,58 +1,58 @@
-# AuditShield — NIST CSF 2.0 Cybersecurity Audit Platform
+# AuditShield
 
-A full-featured cybersecurity audit platform for university IT systems, built with Flask and SQLite, following the NIST Cybersecurity Framework 2.0.
+A web app for running a cybersecurity audit of a university’s IT systems, based on the NIST Cybersecurity Framework (CSF) 1.1.
 
-## Setup
+![Dashboard](docs/screenshots/dashboard.png)
+
+## What it does
+
+1. **List assets** such as servers, apps and databases.
+2. **Record vulnerabilities** and score each risk (likelihood × impact).
+3. **Assess controls** and upload evidence.
+4. **Track findings** that the auditee can respond to.
+5. **Export PDF reports.**
+
+It has three roles: admin, auditor and auditee. An optional local AI model can explain vulnerabilities in plain language.
+
+| Risk matrix | Control checklist |
+|---|---|
+| ![Risk matrix](docs/screenshots/risk.png) | ![Checklist](docs/screenshots/checklist.png) |
+
+## Built with
+
+Python, Flask, SQLite, ReportLab and Ollama (optional).
+
+## Run it
 
 ```bash
-cd audit_platform
+python -m venv venv
+venv\Scripts\activate        # macOS/Linux: source venv/bin/activate
 pip install -r requirements.txt
+python seed_demo.py          # optional sample data
 python app.py
 ```
 
-Visit: http://localhost:5000
+Open http://localhost:5000. Passwords for `admin`, `auditor` and `auditee` are printed in the terminal the first time the database is created.
 
-## Demo Accounts
+For the AI explainer, install [Ollama](https://ollama.com) and run `ollama pull phi3:mini`.
 
-| Role     | Username | Password     |
-|----------|----------|--------------|
-| Admin    | admin    | admin123     |
-| Auditor  | auditor  | auditor123   |
-| Auditee  | auditee  | auditee123   |
+## Security
 
-## AI Feature (Ollama)
+Hashed passwords, CSRF protection, server-side role checks, login rate limiting and a Content Security Policy.
 
-The AI Vulnerability Explainer requires Ollama:
+## Tests
 
 ```bash
-# Install from https://ollama.com
-ollama pull llama3.2
-# Ollama runs on localhost:11434 by default
+pip install pytest
+python -m pytest
 ```
 
-## Audit Workflow
+## Limitations
 
-1. **Organization** → Set up org profile (determines exposure level)
-2. **Asset Inventory** → Register IT assets with CIA ratings
-3. **Vulnerabilities** → Map OWASP/CWE vulnerabilities to assets
-4. **Risk Assessment** → Review risk matrix and register
-5. **Audit Checklist** → Assess 51 NIST CSF controls
-6. **Evidence** → Upload evidence files per control
-7. **Compliance** → View compliance scores by function
-8. **Findings** → Auto-generate or add manual findings
-9. **AI Explainer** → Get AI analysis of vulnerabilities
-10. **Report** → Generate and export the full audit report
+- Covers 51 selected CSF 1.1 subcategories, not the full set.
+- Report recommendations are rule-based, not AI.
+- Meant for local demos, not production.
 
-## Modules Implemented
+## Background
 
--  Module 1: User & Role Management (Admin/Auditor/Auditee)
--  Module 2: Organization Profile with exposure determination
--  Module 3: Asset Inventory with CIA scores
--  Module 4: Threat & Vulnerability (OWASP pre-populated)
--  Module 5: Risk Assessment Engine (Risk = L × I)
--  Module 6: NIST CSF Control Audit Checklist (51 controls)
--  Module 7: Evidence Upload
--  Module 8: Compliance Scoring
--  Module 9: Audit Findings Generator
--  Module 10: AI Vulnerability Explainer (Ollama)
--  Module 11: Report Generator 
+Started as a university team project and was later rebuilt by the repository owner.

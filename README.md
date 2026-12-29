@@ -2,9 +2,10 @@
 
 A web app for running cybersecurity audits based on the NIST Cybersecurity Framework 1.1. Track assets, score risks, assess controls and export PDF reports.
 
-![Login page](docs/screenshots/login.png)
-
-![Dashboard](docs/screenshots/dashboard.png)
+<p align="center">
+  <img src="docs/screenshots/login.png" alt="Login page" width="49%">
+  <img src="docs/screenshots/dashboard.png" alt="Dashboard" width="49%">
+</p>
 
 ## Features
 

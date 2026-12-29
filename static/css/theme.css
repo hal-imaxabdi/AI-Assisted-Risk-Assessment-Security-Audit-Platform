@@ -165,3 +165,13 @@ body.auth { display: grid; place-items: center; min-height: 100vh; padding: 16px
 .heat .high { background: var(--orange-bg); }
 .heat .critical { background: var(--red-bg); }
 @media (max-width: 1000px) { .pg-split { grid-template-columns: 1fr; } }
+
+.stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; }
+.stats-grid .stat-card { background: #fff; border: 1px solid #e3e6ee; border-radius: 12px; padding: 1rem 1.25rem; }
+.stats-grid .stat-value { font-size: 1.75rem; font-weight: 600; }
+.stats-grid .stat-label { font-size: .85rem; color: #5b6275; }
+@media (max-width: 800px) {
+  .main-content, .content-area, .content-area * { min-width: 0; }
+  .content-area [style*="grid-template-columns"], .content-area .form-grid { grid-template-columns: 1fr !important; }
+  .content-area .panel-body { overflow-x: auto; }
+}

@@ -579,9 +579,9 @@ def assets():
         description = request.form['description']
         owner = request.form['owner']
         location = request.form['location']
-        c = int(request.form['confidentiality'])
-        i = int(request.form['integrity'])
-        a = int(request.form['availability'])
+        c = min(5, max(1, request.form.get('confidentiality', 3, type=int)))
+        i = min(5, max(1, request.form.get('integrity', 3, type=int)))
+        a = min(5, max(1, request.form.get('availability', 3, type=int)))
         criticality = round((c + i + a) / 3 * (max(c,i,a) / 5), 2)
         db.execute('INSERT INTO assets (name,asset_type,description,owner,location,confidentiality,integrity,availability,criticality_score) VALUES (?,?,?,?,?,?,?,?,?)',
                    (name, asset_type, description, owner, location, c, i, a, criticality))
@@ -599,6 +599,7 @@ def assets():
 def delete_asset(aid):
     db = get_db()
     db.execute('DELETE FROM vulnerabilities WHERE asset_id=?', (aid,))
+    db.execute('DELETE FROM generated_checklist WHERE asset_id=?', (aid,))
     db.execute('DELETE FROM assets WHERE id=?', (aid,))
     db.commit()
     db.close()
@@ -809,13 +810,6 @@ def risk_assessment_report():
     return render_template('risk_assessment_report.html', **_get_risk_report_data())
 
 
-@app.route('/risk-assessment/report/export')
-@login_required
-@role_required('admin','auditor')
-def risk_assessment_report_export():
-    return render_template('risk_assessment_report_export.html', **_get_risk_report_data())
-
-
 @app.route('/risk-assessment/report/export-pdf')
 @login_required
 @role_required('admin','auditor')
@@ -934,7 +928,7 @@ def export_risk_assessment_pdf():
         canvas.rect(MARGIN, 1.1*cm, CONTENT_W, 0.03*cm, fill=1, stroke=0)
         canvas.setFillColor(GRAY_MUTED)
         canvas.setFont('Helvetica', 7)
-        canvas.drawString(MARGIN, 0.75*cm, f'NIST Cybersecurity Framework (CSF) 2.0  |  {report_date}  |  CONFIDENTIAL')
+        canvas.drawString(MARGIN, 0.75*cm, f'NIST Cybersecurity Framework (CSF) 1.1  |  {report_date}  |  CONFIDENTIAL')
         canvas.drawRightString(W - MARGIN, 0.75*cm, f'Page {doc.page}')
         canvas.restoreState()
 
@@ -967,7 +961,7 @@ def export_risk_assessment_pdf():
         canvas.roundRect(MARGIN + 0.5*cm, H * 0.535, 5*cm, 0.55*cm, 4, fill=1, stroke=0)
         canvas.setFillColor(WHITE)
         canvas.setFont('Helvetica-Bold', 8)
-        canvas.drawString(MARGIN + 0.9*cm, H * 0.555, 'NIST Cybersecurity Framework (CSF) 2.0')
+        canvas.drawString(MARGIN + 0.9*cm, H * 0.555, 'NIST Cybersecurity Framework (CSF) 1.1')
         canvas.setFillColor(colors.HexColor('#94a3b8'))
         canvas.setFont('Helvetica', 8)
         canvas.drawString(MARGIN + 0.5*cm, H * 0.49, f'Report Date: {report_date}')
@@ -1007,7 +1001,7 @@ def export_risk_assessment_pdf():
     story += section_title('1', 'Executive Summary')
     story.append(Paragraph(
         f'This risk assessment was conducted on <b>{org_name}</b> using a quantitative likelihood–impact '
-        f'scoring model following the NIST Cybersecurity Framework (CSF) 2.0. A total of <b>{len(vulns)}</b> risks '
+        f'scoring model following the NIST Cybersecurity Framework (CSF) 1.1. A total of <b>{len(vulns)}</b> risks '
         f'were evaluated across <b>{len(assets)}</b> information assets.',
         sBody))
     story.append(Spacer(1, 0.2*cm))
@@ -1071,7 +1065,7 @@ def export_risk_assessment_pdf():
         [Paragraph('Exposure Level',  sBold), Paragraph((org['exposure_level'] or 'N/A') if org else 'N/A', sBody)],
         [Paragraph('Assets in Scope', sBold), Paragraph(str(len(assets)), sBody)],
         [Paragraph('Assessment Date', sBold), Paragraph(report_date, sBody)],
-        [Paragraph('Methodology',     sBold), Paragraph('NIST Cybersecurity Framework (CSF) 2.0 · Risk Score = Likelihood × Impact', sBody)],
+        [Paragraph('Methodology',     sBold), Paragraph('NIST Cybersecurity Framework (CSF) 1.1 · Risk Score = Likelihood × Impact', sBody)],
     ]
     st = Table(scope_rows, colWidths=[4*cm, CONTENT_W - 4*cm])
     st.setStyle(TableStyle([
@@ -1352,6 +1346,9 @@ def evidence(control_id):
 
     control = db.execute('SELECT * FROM controls WHERE id=?', (control_id,)).fetchone()
     audit_result = db.execute('SELECT * FROM audit_results WHERE control_id=?', (control_id,)).fetchone()
+    if not control:
+        db.close()
+        abort(404)
     evidence_files = []
     if audit_result:
         evidence_files = db.execute('SELECT e.*, u.full_name FROM evidence e LEFT JOIN users u ON e.uploaded_by=u.id WHERE e.audit_result_id=?', (audit_result['id'],)).fetchall()
@@ -1454,7 +1451,7 @@ def findings():
                                 'High', ctrl['category'], rec, ctrl['control_id']))
 
             for vuln in high_vulns:
-                existing = db.execute('SELECT id FROM findings WHERE vuln_ref=?', (vuln['vuln_code'],)).fetchone()
+                existing = db.execute('SELECT id FROM findings WHERE vuln_ref=? AND affected_asset=?', (vuln['vuln_code'], vuln['asset_name'])).fetchone()
                 if not existing:
                     db.execute('INSERT INTO findings (title,issue,risk_level,affected_asset,recommendation,vuln_ref) VALUES (?,?,?,?,?,?)',
                                (f"Vulnerability: {vuln['vuln_name']}",
@@ -1472,6 +1469,7 @@ def findings():
             db.commit()
             flash('Finding added.', 'success')
         elif action == 'delete':
+            db.execute('DELETE FROM finding_responses WHERE finding_id=?', (request.form['finding_id'],))
             db.execute('DELETE FROM findings WHERE id=?', (request.form['finding_id'],))
             db.commit()
             flash('Finding deleted.', 'success')
@@ -1881,7 +1879,7 @@ def export_report_pdf():
     story += section_title('1', 'Executive Summary')
     story.append(Paragraph(
         f'This report presents the findings of a cybersecurity audit conducted on <b>{org_name}</b> '
-        f'using the <b>NIST Cybersecurity Framework (CSF) 2.0</b>. The audit assessed the '
+        f'using the <b>NIST Cybersecurity Framework (CSF) 1.1</b>. The audit assessed the '
         f'organization\'s information security posture across the five core functions: '
         f'Identify, Protect, Detect, Respond, and Recover.',
         sBody))
@@ -1935,7 +1933,7 @@ def export_report_pdf():
         [Paragraph('Organization Size', sBold), Paragraph((org['size'] or 'N/A').title() if org else 'N/A', sBody)],
         [Paragraph('Exposure Level', sBold), Paragraph((org['exposure_level'] or 'N/A') if org else 'N/A', sBody)],
         [Paragraph('Audit Date', sBold), Paragraph(report_date, sBody)],
-        [Paragraph('Framework', sBold), Paragraph('NIST Cybersecurity Framework (CSF) 2.0', sBody)],
+        [Paragraph('Framework', sBold), Paragraph('NIST Cybersecurity Framework (CSF) 1.1', sBody)],
         [Paragraph('Audit Scope', sBold), Paragraph('University IT infrastructure, systems, applications, and associated security controls', sBody)],
         [Paragraph('Classification', sBold), Paragraph('Confidential — For Authorized Personnel Only', sBody)],
     ]
@@ -1955,7 +1953,7 @@ def export_report_pdf():
 
     story += section_title('3', 'Audit Methodology')
     story.append(Paragraph(
-        'This audit follows the structured workflow of the NIST Cybersecurity Framework (CSF) 2.0, '
+        'This audit follows the structured workflow of the NIST Cybersecurity Framework (CSF) 1.1, '
         'assessing security posture across five core functions. The methodology comprises the following phases:',
         sBody))
     story.append(Spacer(1, 0.2*cm))
@@ -2326,7 +2324,7 @@ def export_report_pdf():
     story.append(Spacer(1, 0.3*cm))
 
     story.append(PageBreak())
-    story += section_title('9', 'AI Recommendations')
+    story += section_title('9', 'Recommendations')
     story.append(Paragraph(
         'The following recommendations were generated by the AI Auditor Assistant based on '
         'identified vulnerabilities and non-compliant controls. Recommendations are ordered by severity.',
@@ -2353,7 +2351,7 @@ def export_report_pdf():
                 'level': f['risk_level'],
                 'title': f['title'],
                 'body': f"Issue: {f['issue']}  Affected Asset: {f['affected_asset'] or 'N/A'}.  "
-                        f"AI Recommendation: {f['recommendation']}",
+                        f"Recommendation: {f['recommendation']}",
             })
     if compliance_pct < 80:
         ai_recs.append({

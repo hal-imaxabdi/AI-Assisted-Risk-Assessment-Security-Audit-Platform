@@ -1,45 +1,58 @@
 # AuditShield
 
-Web platform for running NIST Cybersecurity Framework (CSF 1.1) audits of university IT systems.
+A web app for running a cybersecurity audit of a university’s IT systems, based on the NIST Cybersecurity Framework (CSF) 1.1.
 
-**Stack:** Python, Flask, SQLite, ReportLab, GSAP, Lenis, Ollama (optional)
+![Dashboard](docs/screenshots/dashboard.png)
 
-## Features
+## What it does
 
-- Role-based access for administrators, auditors and auditees
-- Asset inventory with confidentiality, integrity and availability ratings
-- OWASP/CWE vulnerability mapping with generated checklists
-- Likelihood × impact risk scoring
-- Assessment of 51 CSF controls with evidence uploads
-- Compliance scoring, findings and auditee responses
-- PDF audit and risk reports
-- Vulnerability explanations from a local language model
+1. **List assets** such as servers, apps and databases.
+2. **Record vulnerabilities** and score each risk (likelihood × impact).
+3. **Assess controls** and upload evidence.
+4. **Track findings** that the auditee can respond to.
+5. **Export PDF reports.**
 
-## Security
+It has three roles: admin, auditor and auditee. An optional local AI model can explain vulnerabilities in plain language.
 
-- Salted password hashing and random first-run passwords
-- CSRF protection on all POST requests
-- Server-side role checks and login rate limiting
-- Authenticated access to evidence files
-- Output escaping in HTML and PDF reports
-- Content Security Policy, subresource integrity and hardened session cookies
+| Risk matrix | Control checklist |
+|---|---|
+| ![Risk matrix](docs/screenshots/risk.png) | ![Checklist](docs/screenshots/checklist.png) |
 
-## Setup
+## Built with
+
+Python, Flask, SQLite, ReportLab and Ollama (optional).
+
+## Run it
 
 ```bash
 python -m venv venv
 venv\Scripts\activate        # macOS/Linux: source venv/bin/activate
 pip install -r requirements.txt
+python seed_demo.py          # optional sample data
 python app.py
 ```
 
-Open http://localhost:5000. Account passwords are printed in the terminal on first run.
-
-| Variable | Purpose |
-|----------|---------|
-| `SECRET_KEY` | Session signing key |
-| `ADMIN_PASSWORD`, `AUDITOR_PASSWORD`, `AUDITEE_PASSWORD` | Initial passwords |
-| `HTTPS=1` | Secure cookies |
-| `OLLAMA_URL`, `OLLAMA_MODEL` | Model endpoint and name (default `phi3:mini`) |
+Open http://localhost:5000. Passwords for `admin`, `auditor` and `auditee` are printed in the terminal the first time the database is created.
 
 For the AI explainer, install [Ollama](https://ollama.com) and run `ollama pull phi3:mini`.
+
+## Security
+
+Hashed passwords, CSRF protection, server-side role checks, login rate limiting and a Content Security Policy.
+
+## Tests
+
+```bash
+pip install pytest
+python -m pytest
+```
+
+## Limitations
+
+- Covers 51 selected CSF 1.1 subcategories, not the full set.
+- Report recommendations are rule-based, not AI.
+- Meant for local demos, not production.
+
+## Background
+
+Started as a university team project and was later rebuilt by the repository owner.
